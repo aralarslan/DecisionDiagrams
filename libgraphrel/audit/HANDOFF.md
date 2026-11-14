@@ -540,7 +540,8 @@ one slot and one record instead of three arrays.
 
 **Results.** See §6.4. On 4 cores the speed-up over one thread is 2.1–3.2× (N20 4.9 s → 2.2 s,
 N23 604 s → 189 s, K₁₃ 61.8 s → 21.0 s). It is limited by the merge phase and by layers too small
-to split. The per-thread buffers raise peak memory by 1.3–1.9×.
+to split. Parallel expansion raises peak memory by 1.2–2.0×; the ratio falls as layers grow
+(§5.13 has the breakdown).
 
 ### 5.9 Ordering score with perfect vertices (`9361a6a`)
 
@@ -678,6 +679,98 @@ the simple call's return type unambiguous.
 Designated initializers (`{.ordering = ord}`) are convenient. GCC's `-Wextra` warns when they
 leave fields out, so the README sets fields by name instead.
 
+### 5.13 The remaining review items (`7b9ebd6`)
+
+Five items were left from the code review. Three changed code. Two were measured first and not
+adopted, because the measurement did not support them.
+
+**Adopted (an API change).**
+
+| Before | After | Why |
+|---|---|---|
+| `g.validate()` | `g.has_terminals()` | Since §5.10 it checks nothing else. |
+| `ParseError` | `parse_error` | Every other name in the library is lower-case. |
+| `estimate_max_boundary_size(g, ord)` | `max_front_size(g, ord)` | The old function did not compute the engine's front (below). |
+
+- **`max_front_size`.** The old function counted a vertex from its first processed edge. The
+  engine puts a vertex on the front from its own variable. On a path 0–1–2 with all vertices
+  listed first, the old function returned 1 and the engine works on a front of 3. The new
+  function returns the engine's number:
+  - it equals `reliability_statistics::max_front_size` on 400 random graphs × 4 orderings (test
+    `max_front_size_matches_the_engine`);
+  - it shares one front walk with the work model of §5.9, in O(V + E);
+  - it needs no terminal set, requires a valid ordering, and has no 64-vertex limit, so it says
+    why an ordering is rejected before any run.
+- **Reader.** Probabilities are parsed with `std::from_chars`, which needs no stream, string
+  and locale per token. A 500,000-line file (200,000 vertices, 299,998 edges) reads in 82 ms
+  instead of 248 ms.
+  - Standard libraries without floating-point `from_chars` keep the classic-locale stream.
+  - Both paths accept the same tokens: decimal and scientific notation with an optional sign.
+    "inf", "nan", hexadecimal floats and unrepresentable values are rejected. The test
+    `probability_tokens` pins the list; it was run with each path forced.
+  - One behaviour change: a value that underflows (`1e-999`) is now an error. libstdc++'s
+    stream read it as 0.
+
+**Measured, not adopted: a per-thread arena for the parallel child buffers.**
+
+The hypothesis was that the per-thread buffers cause the memory overhead of parallel
+expansion. A breakdown at the peak says otherwise (K₁₂ in the paper's order, 4 threads):
+
+| At the peak | MB |
+|---|---|
+| Serial: two layers | 188.7 |
+| Parallel: two layers (64 tables each) | 190.2 |
+| Parallel: child buffers of the 4 threads | 35.7 |
+| Parallel: position that created each state (8 bytes per state, plus vector slack) | 16.0 |
+| Parallel: creation-order index (8 bytes per state) | 9.3 |
+| Parallel: position bitmap | 0.7 |
+| Parallel: total | 251.9 |
+
+- The buffers hold one round: at most 16 blocks × 4,096 parents × 2 children per thread. Their
+  size is fixed, so their share falls as layers grow.
+- The other 26 MB grow with the layer.
+
+A prototype stored the children as records in 4 KB chunks taken from a per-thread arena,
+instead of four growing vectors per shard. Peak memory of the layers and scratch space, 4
+threads, cut-width ordering:
+
+| Network | Serial | Before | Arena | Arena, rounds of 4 blocks |
+|---|---|---|---|---|
+| 10×10 mesh | 10.1 MB | 20.5 MB | 19.8 MB | 19.8 MB |
+| 11×11 mesh | 29.2 MB | 56.9 MB | 54.8 MB | 42.5 MB |
+| 12×12 mesh | 122.3 MB | 183.0 MB | 164.2 MB | 146.1 MB |
+| K₁₂ | 182.0 MB | 240.6 MB | not measured | 209.5 MB |
+| K₁₃ | 1,119.5 MB | 1,309.4 MB | 1,293.5 MB | 1,275.5 MB |
+
+- The arena alone saves 1–10 %. It costs about 75 more lines and a hand-written allocator, and
+  it is not faster (11×11 mesh, three interleaved runs each: 9.2 s before, 9.5 s with it).
+- Smaller rounds save more on mid-size instances, but every round costs two hand-offs to the
+  thread team: the 11×11 mesh takes 9.7 s instead of 9.1 s. On large instances, where memory
+  matters, the buffers are already a small share (K₁₃: 1,309 → 1,276 MB).
+- Decision: the buffers stay as they are. The measured overhead of parallel expansion is 1.2×
+  (K₁₃) to 2.0× (10×10 mesh), not the "1.3–1.9× from the thread buffers" of earlier versions
+  of this report.
+
+**Measured, not adopted: CSR storage for the adjacency.**
+
+`graph` keeps one vector of edge ids per vertex. A compressed (CSR) layout would use one
+allocation for all of them. Measured on large sparse graphs (cut-width ordering, one thread):
+
+| Graph | Build | Ordering | Analysis |
+|---|---|---|---|
+| 2×100,000 ladder (200,000 vertices) | 40 ms | 119 ms | 317 ms |
+| 6×30,000 mesh (180,000 vertices) | 25 ms | 111 ms | 59.4 s |
+
+- Building the graph of 200,000 vertices grows the process by 31 MB. On an instance that is hard at all,
+  the layers dominate both time and memory (6×30,000 mesh: ordering is 0.2 % of the run).
+- `add_edge` appends, and CSR cannot be appended to. It needs either a lazily built cache,
+  which is shared mutable state behind a `const` graph and so needs synchronisation, or a
+  separate build step after the last `add_edge`. Both add more than they save.
+- One real effect was found on the way: adding the edges in random order makes the ordering
+  3× slower (372 ms on the ladder). The cause is the lookup of each edge record by id; a CSR
+  of edge ids would not change it.
+- Decision: the adjacency stays as it is.
+
 ---
 
 ## 6. Results
@@ -756,8 +849,8 @@ use terminals {0, n − 1}, where B¹ is 816,287 (K₁₂) and 5,442,750 (K₁�
 - On one core the runs are 8–12× faster than the paper's; on four cores, 20–32× faster (N24:
   918 s against 29,446 s, with 2.0 GB against 3.9 GB).
   Four threads give 2.1–3.2× over one (N23: 3.2×). The merge phase and layers too small to split
-  limit the speed-up. The thread buffers raise peak memory by 1.3–1.9× (N23: 584 MB with 4
-  threads, 362 MB with 1; N21: 66 MB and 34 MB).
+  limit the speed-up. Parallel expansion raises peak memory by 1.2–2.0× (N23: 584 MB with 4
+  threads, 362 MB with 1; N21: 66 MB and 34 MB; §5.13).
 - Memory is bounded by the widest layer: the 1000×10 and 1200×10 meshes need 33–34 MB, against
   540 MB in the paper.
 
@@ -909,6 +1002,7 @@ Future work:
 | `6660341` | Helpers extracted: `edge::other`, `graph::loop_free_degrees`, `graph::all_vertices_perfect`, named key layout |
 | `e3fa84f` | One layer engine for LBL and the BDD builder; 8-byte links; parallel BDD forward pass |
 | `1ef50e7` | Options/result API: `analyze_reliability`, `reliability_options`/`reliability_result`, `diagram_options` (API change) |
+| `7b9ebd6` | Remaining review items: `has_terminals`, `parse_error`, `max_front_size` (the engine's front), `from_chars` reader (API change); arena buffers and CSR adjacency measured and not adopted (§5.13) |
 
 ## Appendix B. Reproducing the evidence
 
@@ -998,3 +1092,4 @@ The audit report ([`README.md`](README.md)) documents the findings as found at `
 | "The G^max gap needs the boundary definition from [20]/[33]" | Resolved: it was the ordering (§5.4) and the counting convention (§5.7). |
 | "Cut-width stays within 1.2–1.25× of the paper's B¹"; "on K₁₂ and K₁₃ our layers are 1.7–1.8× wider; the paper's state definition may merge more" | Both are the counting convention (and, for K_n, terminal placement). The state definitions are identical, and every B¹ is reproduced exactly (§5.7). |
 | Commit `9361a6a`'s message: the work model was "measured per level over 1,900 levels" | The data set has 14,532 levels from 22 graphs (114 runs). The code comment was corrected; the fitted coefficients are as stated. |
+| "The per-thread buffers raise peak memory by 1.3–1.9×" | Measured across instances: 1.2× (K₁₃) to 2.0× (10×10 mesh). The buffers are only part of it (36 of 63 MB on K₁₂); the rest grows with the layer (§5.13). |

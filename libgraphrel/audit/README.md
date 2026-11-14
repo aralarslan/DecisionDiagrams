@@ -32,6 +32,7 @@ technical report on the work (method, decisions, results, lessons, commit map) i
 | §4 Tests and CI | Brute-force fuzz, precondition, I/O and paper tests; CI runs them on GCC and Clang, plus an ASan/UBSan job (`a29ca5e`, `9771441`); parallel determinism tests, checked under ThreadSanitizer (`42c0e7d`). Green on GitHub for this branch, Windows MSVC included (`c5a049b`) |
 | Beyond the audit | Parallel layer expansion with bit-identical results (`42c0e7d`, HANDOFF §5.8) |
 | §3.4 Statistics only through the private `lbl_calculator` | Public: `analyze_reliability(...).statistics`; `lbl_calculator` removed (`1ef50e7`, HANDOFF §5.12) |
+| §3 leftovers: naming (`ParseError`), `validate()`, `estimate_max_boundary_size`, stream-based number parsing | `parse_error`, `has_terminals()`, `max_front_size()` (the engine's front), `std::from_chars` reader (`7b9ebd6`, HANDOFF §5.13). An arena for the parallel buffers and CSR adjacency were measured and not adopted |
 
 ## Which reference applies to which code
 
