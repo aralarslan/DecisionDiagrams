@@ -74,13 +74,21 @@ std::vector<variable> generate_variable_ordering (
 );
 
 /**
- * @brief Estimate the maximum boundary set size for a given ordering.
+ * @brief Largest front (boundary set) of an ordering.
+ *
+ * The front holds the vertices already listed that still have an unprocessed
+ * edge (self-loops do not count). Both methods keep one state per
+ * configuration of the front, so their time and memory grow exponentially
+ * with this number, and they support fronts of at most 64 vertices. The value
+ * equals reliability_statistics::max_front_size of a run with @p ordering
+ * (a single terminal is answered without a run and reports 0); computing it
+ * here takes O(V + E), needs no terminal set and has no limit.
  *
  * @param g        Graph structure.
- * @param ordering Variable ordering to evaluate.
- * @return Maximum boundary set size F_max.
+ * @param ordering Every vertex and edge once, each vertex before its edges.
+ * @throws std::invalid_argument if @p ordering is not such an ordering
  */
-std::size_t estimate_max_boundary_size (
+std::size_t max_front_size (
     graph const& g,
     std::vector<variable> const& ordering
 );

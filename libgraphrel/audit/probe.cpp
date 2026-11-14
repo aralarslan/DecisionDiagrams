@@ -57,8 +57,8 @@ int main(int argc, char** argv) {
         g.add_edge(0, 1, 0.9);
         g.add_edge(1, 2, 0.9);
         g.set_terminals({2, 0});
-        std::printf("[unsorted terminals] exact=%.6f validate=%d lbl=%.6f bdd=%.6f\n",
-                    0.5 * 0.81, g.validate(), calculate_reliability(g), bdd_r(g));
+        std::printf("[unsorted terminals] exact=%.6f has_terminals=%d lbl=%.6f bdd=%.6f\n",
+                    0.5 * 0.81, g.has_terminals(), calculate_reliability(g), bdd_r(g));
     }
     if (all || what == "ordering") {
         // path 0-1-2 with unreliable middle vertex, edges ordered before vertices
@@ -108,8 +108,8 @@ int main(int argc, char** argv) {
         g.add_edge(0, 1, 0.9);
         g.set_terminals({0, 1});
         // graph(n, m) now only reserves m edges: num_edges() counts add_edge().
-        std::printf("[api] graph(3,0)+add_edge: num_edges=%zu edges.size()=%zu validate=%d\n",
-                    g.num_edges(), g.edges().size(), g.validate());
+        std::printf("[api] graph(3,0)+add_edge: num_edges=%zu edges.size()=%zu has_terminals=%d\n",
+                    g.num_edges(), g.edges().size(), g.has_terminals());
         graph h(2, 2);
         h.add_edge(0, 1, 1.0);
         h.add_edge(0, 1, 0.5);
@@ -136,8 +136,8 @@ int main(int argc, char** argv) {
         auto ord = generate_variable_ordering(g, ordering_strategy::bfs);
         std::printf("[ordering %zux%zu] generate_variable_ordering: %.0f ms\n", n, n, ms(t0));
         t0 = clk::now();
-        auto f = estimate_max_boundary_size(g, ord);
-        std::printf("[ordering %zux%zu] estimate_max_boundary_size=%zu: %.0f ms\n", n, n, f, ms(t0));
+        auto f = max_front_size(g, ord);
+        std::printf("[ordering %zux%zu] max_front_size=%zu: %.0f ms\n", n, n, f, ms(t0));
     }
     if (what == "grid") {
         std::size_t r = std::strtoul(argv[2], nullptr, 10), c = std::strtoul(argv[3], nullptr, 10);

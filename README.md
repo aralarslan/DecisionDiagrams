@@ -44,6 +44,8 @@ For more control, `analyze_reliability(g, options)` returns a `reliability_resul
 - `threads`: threads for large layers (`1` by default, `0` for all cores). The result is bit-identical for any thread count;
 - `prune_threshold`: drop branches with probability at or below it; the result is then an interval `[reliability, upper_bound]` guaranteed to contain $R$.
 
+Time and memory grow exponentially with the largest front of the ordering (the vertices already listed that still have an unprocessed edge), and fronts of more than 64 vertices are rejected. `max_front_size(g, ordering)` computes that number in $O(V + E)$ before any run.
+
 ### 2. BDD Builder
 
 Uses the same decomposition engine, but retains the full state space to construct a Binary Decision Diagram inside TeDDy.

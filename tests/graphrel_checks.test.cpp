@@ -456,7 +456,7 @@ BOOST_AUTO_TEST_CASE(terminals_are_normalised) {
 BOOST_AUTO_TEST_CASE(empty_terminals_rejected) {
     graph g(2, 1);
     g.add_edge(0, 1, 0.9);
-    BOOST_TEST(!g.validate());
+    BOOST_TEST(!g.has_terminals());
     BOOST_CHECK_THROW(calculate_reliability(g), std::invalid_argument);
     BOOST_CHECK_THROW(build_diagram(g), std::invalid_argument);
     BOOST_CHECK_THROW(g.set_terminals({}), std::invalid_argument);
@@ -488,7 +488,7 @@ BOOST_AUTO_TEST_CASE(invalid_values_rejected_on_entry) {
     g.set_edge_prob(0, 0.25);
     g.set_all_vertex_probs(0.5);
     g.set_terminals({0, 1});
-    BOOST_TEST(g.validate());
+    BOOST_TEST(g.has_terminals());
     BOOST_TEST(calculate_reliability(g) == 0.0625, boost::test_tools::tolerance(1e-12));
 }
 
@@ -582,7 +582,31 @@ BOOST_AUTO_TEST_CASE(malformed_input_rejected) {
         "p reliability 20000000 0\nt 0\n",              // too many vertices
     };
     for (const char* text : bad)
-        BOOST_CHECK_THROW(parse(text), ParseError);
+        BOOST_CHECK_THROW(parse(text), parse_error);
+}
+
+// The number forms the reader takes as a probability: plain decimal and
+// scientific notation, parsed with std::from_chars where the standard library
+// has it for doubles.
+BOOST_AUTO_TEST_CASE(probability_tokens) {
+    auto edge_prob = [] (const std::string& token) {
+        return parse("p reliability 2 1\nt 0 1\ne 0 1 " + token + "\n").edges()[0].prob;
+    };
+    const std::pair<const char*, double> good[] = {
+        {"0.5", 0.5},   {"+0.5", 0.5},  {".5", 0.5},   {"+.5", 0.5},  {"5e-1", 0.5},
+        {"00.5", 0.5},  {"1", 1.0},     {"1.0", 1.0},  {"1e0", 1.0},  {"1E-1", 0.1},
+        {"0", 0.0},     {"-0", 0.0},    {"0e999", 0.0}, {"1e-300", 1e-300},
+        {"0.90000000000000002", 0.9},   {"0.30000000000000004", 0.1 + 0.2},
+        {"0.99999999999999999", 1.0},   // rounds to 1
+    };
+    for (const auto& [token, value] : good)
+        BOOST_TEST(edge_prob(token) == value, token);
+
+    for (const char* token : {"nan", "NaN", "inf", "-inf", "infinity", "0x1p-1", "0.5f", "0,5",
+                              "e5", ".", "+", "1e", "1e+", "1_0", "--1", "+-1", "++1",
+                              "1e999", "1e-999",                    // not representable
+                              "5.", "1.0000000000000002", "-0.1", "-1e-3"}) // out of [0, 1]
+        BOOST_CHECK_THROW(edge_prob(token), parse_error);
 }
 
 BOOST_AUTO_TEST_CASE(round_trip_is_exact) {
@@ -771,6 +795,44 @@ BOOST_AUTO_TEST_CASE(frontier_rejects_oversized_fronts) {
     ord.emplace_back(vt::vertex, m + 1);
     for (std::size_t i = 1; i <= m; ++i) ord.emplace_back(vt::edge, m + i - 1);
     BOOST_CHECK_THROW(reliability_with(g, ord), std::length_error);
+    // max_front_size() has no such limit: it says why the ordering fails.
+    BOOST_TEST(max_front_size(g, ord) == m + 1);
+}
+
+// max_front_size() is the front the engine works on: the same number as the
+// statistic of a run, for every ordering (the old estimate counted a vertex
+// only from its first processed edge, so it was smaller).
+BOOST_AUTO_TEST_CASE(max_front_size_matches_the_engine) {
+    std::mt19937_64 rng(21);
+    for (int it = 0; it < 400; ++it) {
+        const graph g = random_graph(rng, static_cast<fuzz_mode>(it % 4));
+        if (g.terminals().size() < 2) continue; // answered without a run
+        for (const std::vector<variable>& ord :
+             {generate_variable_ordering(g),
+              generate_variable_ordering(g, ordering_strategy::bfs),
+              generate_variable_ordering(g, ordering_strategy::dfs),
+              random_vertex_priority_ordering(g, rng)}) {
+            BOOST_REQUIRE_MESSAGE(max_front_size(g, ord) == run_lbl(g, ord).statistics.max_front_size,
+                                  dump(g));
+        }
+    }
+
+    // A path 0 - 1 - 2 with all vertices first: the front holds all three.
+    graph path(3);
+    path.add_edge(0, 1, 0.5);
+    path.add_edge(1, 2, 0.5);
+    path.add_edge(1, 1, 0.5); // a self-loop keeps nothing on the front
+    using vt = variable_type;
+    BOOST_TEST(max_front_size(path, {{vt::vertex, 0}, {vt::vertex, 1}, {vt::vertex, 2},
+                                     {vt::edge, 0}, {vt::edge, 1}, {vt::edge, 2}}) == 3u);
+    BOOST_TEST(max_front_size(path, {{vt::vertex, 0}, {vt::vertex, 1}, {vt::edge, 2},
+                                     {vt::edge, 0}, {vt::vertex, 2}, {vt::edge, 1}}) == 2u);
+    // No terminal set is needed, but the ordering must be valid.
+    BOOST_TEST(!path.has_terminals());
+    BOOST_CHECK_THROW(max_front_size(path, {{vt::vertex, 0}, {vt::edge, 0}}), std::invalid_argument);
+    BOOST_CHECK_THROW(max_front_size(path, {{vt::edge, 0}, {vt::vertex, 0}, {vt::vertex, 1},
+                                            {vt::vertex, 2}, {vt::edge, 1}, {vt::edge, 2}}),
+                      std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

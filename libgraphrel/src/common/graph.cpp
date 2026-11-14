@@ -157,9 +157,4 @@ std::vector<std::size_t> graph::loop_free_degrees() const
     return degree;
 }
 
-bool graph::validate() const
-{
-    return ! terminals_.empty();
-}
-
 } // namespace teddy::graphrel

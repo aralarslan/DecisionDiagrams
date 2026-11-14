@@ -321,7 +321,7 @@ BOOST_AUTO_TEST_CASE(graph_validation) {
     g.add_edge(0, 1, 0.9);
     g.add_edge(1, 2, 0.9);
     g.set_terminals({0, 2});
-    BOOST_TEST(g.validate());
+    BOOST_TEST(g.has_terminals());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

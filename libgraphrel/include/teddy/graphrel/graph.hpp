@@ -149,12 +149,16 @@ public:
     std::vector<std::size_t> get_neighbors (std::size_t v) const;
 
     /**
-     * @brief True if the graph can be analysed, i.e. a terminal set was set.
+     * @brief True once a terminal set was set: the graph can be analysed.
      *
-     * Everything else is guaranteed by construction. calculate_reliability()
-     * and build_diagram() throw std::invalid_argument when this is false.
+     * Everything else is guaranteed by construction. calculate_reliability(),
+     * analyze_reliability() and build_diagram() throw std::invalid_argument
+     * when this is false.
      */
-    bool validate () const;
+    bool has_terminals () const
+    {
+        return ! terminals_.empty();
+    }
 
 private:
     std::vector<double> vertex_probs_;

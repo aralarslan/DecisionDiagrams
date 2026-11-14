@@ -24,10 +24,10 @@ namespace teddy::graphrel
 {
 
 /// Exception for parse errors with line number context.
-class ParseError : public std::runtime_error
+class parse_error : public std::runtime_error
 {
 public:
-    ParseError(std::size_t line, std::string const& message);
+    parse_error(std::size_t line, std::string const& message);
 
     [[nodiscard]] std::size_t line_number () const noexcept
     {
@@ -39,12 +39,12 @@ private:
 };
 
 /// Parse a graph from DIMACS-style reliability format.
-/// @throws ParseError on malformed input (message includes line number)
+/// @throws parse_error on malformed input (message includes line number)
 [[nodiscard]] graph read_graph (std::istream& input);
 
 /// Parse a graph from a file path.
 /// @throws std::runtime_error if the file cannot be opened
-/// @throws ParseError on malformed input (message includes line number)
+/// @throws parse_error on malformed input (message includes line number)
 [[nodiscard]] graph read_graph (std::string_view path);
 
 /// Write a graph in DIMACS-style reliability format.

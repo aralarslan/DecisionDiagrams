@@ -21,7 +21,7 @@ char const* find_graph_problem (graph const& g)
 {
     // Sizes, endpoints, probabilities, adjacency and terminal order are
     // invariants of graph; only the terminal set can still be missing.
-    if (g.terminals().empty())
+    if (! g.has_terminals())
         return "terminal set is empty (use graph::set_terminals)";
     return nullptr;
 }

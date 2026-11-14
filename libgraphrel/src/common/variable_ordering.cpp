@@ -361,27 +361,21 @@ std::vector<std::size_t> vertices_of (std::vector<variable> const& ordering)
     return sequence;
 }
 
-/// Estimated LBL work of an ordering when every vertex is perfect: the sum
-/// over levels of 2^(a * F), F = front size before the level. With perfect
-/// vertices a front vertex is absent only once pruned, so the layer size
-/// follows the number of block partitions of the front, and the edge cut adds
-/// little: fitted within graphs over 14,532 levels of 22 graphs (meshes,
-/// random geometric and complete graphs; BFS, DFS and cut-width orderings),
-/// log2(states) = 1.61 F - 0.015 C + c(graph)
-/// with perfect vertices, against 1.51 F + 0.10 C + c(graph) with imperfect
-/// ones. The choice between candidates is insensitive to a in [1, 2].
-double perfect_vertex_work (
+/// Calls f(F) for every level of @p ordering, F being the size of the front
+/// before the level: the vertices already listed that still have an
+/// unprocessed non-loop edge. This is the front of frontier_plan.
+template<class F>
+void for_each_front_size (
     graph const& g,
-    std::vector<variable> const& ordering
+    std::vector<variable> const& ordering,
+    F&& f
 )
 {
-    constexpr double a                 = 1.6;
     std::vector<std::size_t> remaining = g.loop_free_degrees();
     std::size_t front                  = 0;
-    double work                        = 0.0;
     for (variable const& var : ordering)
     {
-        work += std::exp2(a * static_cast<double>(front));
+        f(front);
         if (var.type == variable_type::vertex)
         {
             front += remaining[var.id] > 0;
@@ -396,6 +390,30 @@ double perfect_vertex_work (
             }
         }
     }
+}
+
+/// Estimated LBL work of an ordering when every vertex is perfect: the sum
+/// over levels of 2^(a * F), F = front size before the level. With perfect
+/// vertices a front vertex is absent only once pruned, so the layer size
+/// follows the number of block partitions of the front, and the edge cut adds
+/// little: fitted within graphs over 14,532 levels of 22 graphs (meshes,
+/// random geometric and complete graphs; BFS, DFS and cut-width orderings),
+/// log2(states) = 1.61 F - 0.015 C + c(graph)
+/// with perfect vertices, against 1.51 F + 0.10 C + c(graph) with imperfect
+/// ones. The choice between candidates is insensitive to a in [1, 2].
+double perfect_vertex_work (
+    graph const& g,
+    std::vector<variable> const& ordering
+)
+{
+    constexpr double a = 1.6;
+    double work        = 0.0;
+    for_each_front_size(
+        g,
+        ordering,
+        [&] (std::size_t front)
+        { work += std::exp2(a * static_cast<double>(front)); }
+    );
     return work;
 }
 
@@ -496,64 +514,21 @@ std::vector<variable> generate_variable_ordering (
     throw std::invalid_argument("generate_variable_ordering: unknown strategy");
 }
 
-std::size_t estimate_max_boundary_size (
+std::size_t max_front_size (
     graph const& g,
     std::vector<variable> const& ordering
 )
 {
-    // Boundary at level l: vertices with at least one processed and at least
-    // one unprocessed incident edge, where an edge is processed once its
-    // position in the ordering is <= l. Edges absent from the ordering are
-    // ignored. Maintained incrementally: O(V + E).
-    detail::require_valid(g, "estimate_max_boundary_size");
-    constexpr std::size_t absent = std::numeric_limits<std::size_t>::max();
-
-    std::vector<std::size_t> edge_pos(g.num_edges(), absent);
-    for (std::size_t pos = 0; pos < ordering.size(); ++pos)
-    {
-        variable const& var     = ordering[pos];
-        std::size_t const limit = var.type == variable_type::edge
-                                    ? g.num_edges()
-                                    : g.num_vertices();
-        if (var.id >= limit)
-            throw std::invalid_argument(
-                "estimate_max_boundary_size: variable id "
-                + std::to_string(var.id) + " out of range"
-            );
-        if (var.type == variable_type::edge && edge_pos[var.id] == absent)
-            edge_pos[var.id] = pos;
-    }
-
-    std::vector<std::size_t> total(g.num_vertices(), 0),
-        done(g.num_vertices(), 0);
-    for (std::size_t v = 0; v < g.num_vertices(); ++v)
-        for (std::size_t eid : g.get_incident_edges(v))
-            total[v] += (edge_pos[eid] != absent);
-
-    auto on_boundary
-        = [&] (std::size_t v) { return done[v] > 0 && done[v] < total[v]; };
-
-    std::size_t current = 0, max_boundary = 0;
-    for (std::size_t level = 0; level < ordering.size(); ++level)
-    {
-        variable const& var = ordering[level];
-        if (var.type == variable_type::edge && edge_pos[var.id] == level)
-        {
-            edge const& e         = g.edges()[var.id];
-            auto process_endpoint = [&] (std::size_t v)
-            {
-                bool const before = on_boundary(v);
-                ++done[v];
-                bool const after = on_boundary(v);
-                current          = current + (after ? 1 : 0) - (before ? 1 : 0);
-            };
-            process_endpoint(e.from);
-            if (e.to != e.from) // a self-loop has one adjacency entry
-                process_endpoint(e.to);
-        }
-        max_boundary = std::max(max_boundary, current);
-    }
-    return max_boundary;
+    detail::require_valid_ordering(g, ordering, "max_front_size");
+    // The front is empty after the last level, so the sizes before each
+    // level cover every front.
+    std::size_t largest = 0;
+    for_each_front_size(
+        g,
+        ordering,
+        [&] (std::size_t front) { largest = std::max(largest, front); }
+    );
+    return largest;
 }
 
 } // namespace teddy::graphrel
