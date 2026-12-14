@@ -25,6 +25,11 @@ project(
     LANGUAGES   CXX
 )
 
+# Defines CMAKE_INSTALL_INCLUDEDIR and friends, which the targets' install
+# interfaces below use (included later, the installed teddy::teddy target
+# had no include directory)
+include(GNUInstallDirs)
+
 # TeDDy library target
 
 ### Requires CLN and GiNaC, see README
@@ -109,6 +114,14 @@ write_basic_package_version_file(
     VERSION       ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion
 )
+
+# Tells the package configuration whether teddy::graphrel is installed
+# (libgraphrel/CMakeLists.txt adds it to the export set).
+if(LIBTEDDY_BUILD_GRAPHREL)
+    set(LIBTEDDY_GRAPHREL_INSTALLED TRUE)
+else()
+    set(LIBTEDDY_GRAPHREL_INSTALLED FALSE)
+endif()
 
 configure_package_config_file(
     "${PROJECT_SOURCE_DIR}/cmake/${PROJECT_NAME}Config.cmake.in"

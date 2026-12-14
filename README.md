@@ -17,6 +17,7 @@ This research was conducted under Professor Nicolae Brinzei ([ENSEM](https://ens
 - [How it works](#how-it-works)
 - [Prerequisites](#prerequisites)
 - [How to install](#how-to-install)
+- [Use in your own project](#use-in-your-own-project)
 - [How to use](#how-to-use)
 - [The `.rel` input format](#the-rel-input-format-in-development)
 - [Testing](#testing)
@@ -69,7 +70,7 @@ Uses the same decomposition engine, but retains the full state space to construc
 Enable the `LIBTEDDY_BUILD_GRAPHREL` flag during CMake configuration.
 
 ```sh
-git clone https://github.com/aral-ars/DecisionDiagrams.git
+git clone https://github.com/aralarslan/DecisionDiagrams.git
 cd DecisionDiagrams
 
 cmake -DCMAKE_BUILD_TYPE=Release \
@@ -79,9 +80,52 @@ cmake -DCMAKE_BUILD_TYPE=Release \
 
 cmake --build build -j4
 
-# Optional: run the example to verify
+# Optional: run the example to verify (it writes its sample .rel files to
+# the system temporary directory)
 ./build/examples/graphrel-example
+
+# Optional: install the headers, the library and the CMake package
+cmake --install build --prefix /path/to/install
 ```
+
+---
+
+## Use in your own project
+
+`libgraphrel` is a compiled library on top of the header-only TeDDy. A CMake project links the target `teddy::graphrel`, which brings TeDDy's headers and C++20 with it. There are three ways to get it.
+
+**1. Installed package.** After the `cmake --install` step above:
+
+```cmake
+find_package(TeDDy REQUIRED COMPONENTS graphrel)
+target_link_libraries(my_app PRIVATE teddy::graphrel)
+```
+
+Configure your project with `-DCMAKE_PREFIX_PATH=/path/to/install` if you installed outside the default prefix.
+
+**2. FetchContent.** No separate install step:
+
+```cmake
+include(FetchContent)
+set(LIBTEDDY_BUILD_GRAPHREL ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    teddy
+    GIT_REPOSITORY https://github.com/aralarslan/DecisionDiagrams.git
+    GIT_TAG        main   # or pin a commit hash
+)
+FetchContent_MakeAvailable(teddy)
+target_link_libraries(my_app PRIVATE teddy::graphrel)
+```
+
+**3. Subdirectory.** With the repository copied or added as a git submodule:
+
+```cmake
+set(LIBTEDDY_BUILD_GRAPHREL ON CACHE BOOL "" FORCE)
+add_subdirectory(external/DecisionDiagrams)
+target_link_libraries(my_app PRIVATE teddy::graphrel)
+```
+
+Everything is in `#include <teddy/graphrel/graphrel.hpp>`. TeDDy's own analysis functions (DPLD and so on) come from `<libteddy/...>`, as in the example below.
 
 ---
 

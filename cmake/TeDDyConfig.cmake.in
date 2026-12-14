@@ -1,4 +1,13 @@
 @PACKAGE_INIT@
 
+include(CMakeFindDependencyMacro)
+
+# libgraphrel (teddy::graphrel) links Threads; it is installed only when the
+# package was built with LIBTEDDY_BUILD_GRAPHREL=ON.
+set(TeDDy_graphrel_FOUND @LIBTEDDY_GRAPHREL_INSTALLED@)
+if(TeDDy_graphrel_FOUND)
+    find_dependency(Threads)
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@Targets.cmake")
 check_required_components("@PROJECT_NAME@")

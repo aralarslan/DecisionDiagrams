@@ -54,3 +54,21 @@ target_link_options(
     graphrel
     PRIVATE ${LIBTEDDY_LINK_OPTIONS}
 )
+
+# Install: the library joins TeDDy's export set, so that after
+# `cmake --install` a project can use find_package(TeDDy) and link
+# teddy::graphrel. The root CMakeLists.txt installs the export set and the
+# package configuration (which finds Threads when graphrel is installed).
+
+install(
+    TARGETS graphrel
+    EXPORT  ${PROJECT_NAME}_Targets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+install(
+    DIRECTORY   include/teddy
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)

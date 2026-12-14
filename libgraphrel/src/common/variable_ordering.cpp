@@ -73,7 +73,7 @@ public:
     /// closing or pruning its block before the next branching), then the
     /// most recently emitted endpoint first. Measured over meshes, complete
     /// and random geometric graphs, this never enlarged the widest layer and
-    /// shrank it up to 2.2x (libgraphrel/audit/HANDOFF.md, §5.6).
+    /// shrank it up to 2.2x.
     void emit_vertex (std::size_t v)
     {
         ordering_.emplace_back(variable_type::vertex, v);
@@ -216,7 +216,7 @@ std::vector<variable> dfs_ordering (graph const& g)
 // edge, so non-terminal components touching the boundary once are pruned as
 // dead ends and more states merge. Example (10x10 mesh, p = 0.9, exact):
 // BFS sweeps diagonally (cut 18, 387,481 states); a cut-width order sweeps
-// row by row (cut 11, F = 11 for both). See libgraphrel/audit/HANDOFF.md.
+// row by row (cut 11, F = 11 for both).
 
 /// Greedy vertex sequence: repeatedly take the reached vertex whose addition
 /// grows the edge cut least (deg(v) - 2 * processed_neighbours(v)), preferring

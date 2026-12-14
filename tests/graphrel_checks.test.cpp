@@ -6,8 +6,8 @@
  *                                random small graphs, several input modes
  *                                and orderings.
  * - graphrel_preconditions_test: invalid graphs / orderings are rejected,
- *                                |K| = 1 semantics, regressions from the
- *                                libgraphrel audit.
+ *                                |K| = 1 semantics, regression tests for
+ *                                fixed bugs.
  * - graphrel_io_test:            strict parsing and exact round-trips.
  * - graphrel_paper_test:         values from Wu & Sun (2024) Table 2, the
  *                                ordering quality guard and frontier limits.
@@ -365,7 +365,7 @@ BOOST_AUTO_TEST_SUITE_END()
 BOOST_AUTO_TEST_SUITE(graphrel_preconditions_test)
 
 BOOST_AUTO_TEST_CASE(perfect_edges_through_failed_vertex) {
-    // Audit 1.1: BDD contracted p=1 edges incident to a failed vertex.
+    // Regression: the BDD contracted p=1 edges incident to a failed vertex.
     graph g(3, 3);
     g.set_vertex_prob(1, 0.5);
     g.add_edge(0, 1, 1.0);
@@ -377,7 +377,7 @@ BOOST_AUTO_TEST_CASE(perfect_edges_through_failed_vertex) {
 }
 
 BOOST_AUTO_TEST_CASE(single_terminal_is_its_own_reliability) {
-    // Audit 1.2: |K| = 1 gives R = p(terminal) on both paths.
+    // |K| = 1 gives R = p(terminal) on both paths.
     graph g(2, 1);
     g.set_vertex_prob(0, 0.3);
     g.add_edge(0, 1, 0.5);
@@ -438,7 +438,7 @@ BOOST_AUTO_TEST_CASE(default_ordering_is_cutwidth) {
 }
 
 BOOST_AUTO_TEST_CASE(terminals_are_normalised) {
-    // Audit 1.3: unsorted terminals used to give 0.855 instead of 0.405. The
+    // Regression: unsorted terminals used to give 0.855 instead of 0.405. The
     // terminal set can no longer be stored unsorted: set_terminals() sorts
     // and de-duplicates it.
     graph g(3, 2);
@@ -464,7 +464,7 @@ BOOST_AUTO_TEST_CASE(empty_terminals_rejected) {
 }
 
 // Invalid probabilities and indices are rejected when they are set, so a
-// graph cannot hold them (audit A3: they used to be caught, if at all, only
+// graph cannot hold them (they used to be caught, if at all, only
 // when the algorithms validated the graph).
 BOOST_AUTO_TEST_CASE(invalid_values_rejected_on_entry) {
     graph g(2, 1);
@@ -503,7 +503,7 @@ BOOST_AUTO_TEST_CASE(expected_edge_count_is_a_hint) {
 }
 
 BOOST_AUTO_TEST_CASE(invalid_orderings_rejected) {
-    // Audit 1.4: these used to return 0.81 and 0.0 instead of 0.405.
+    // Regression: these used to return 0.81 and 0.0 instead of 0.405.
     graph g(3, 2);
     g.set_vertex_prob(1, 0.5);
     g.add_edge(0, 1, 0.9);
@@ -529,7 +529,7 @@ BOOST_AUTO_TEST_CASE(invalid_orderings_rejected) {
 }
 
 BOOST_AUTO_TEST_CASE(small_unreliability_is_exact) {
-    // Audit 1.5: the 1e-15 cutoff gave a 1.2e-6 relative error in 1-R here.
+    // Regression: a 1e-15 pruning cutoff gave a 1.2e-6 relative error in 1-R here.
     const graph g = [] {
         graph m = mesh(5, 5, 0.9999);
         m.set_all_vertex_probs(1.0);
@@ -649,7 +649,7 @@ BOOST_AUTO_TEST_CASE(wu_sun_table2_meshes) {
 // every published value is reproduced exactly. The larger rows match as well
 // (10x10: 53,924; 11x11: 191,216; 12x12: 684,114; K12 and K13 with the two
 // terminals first in the order: 816,465 and 5,460,095), but take seconds to
-// minutes; see libgraphrel/audit/HANDOFF.md §6.4.
+// minutes, so they are not part of the suite.
 BOOST_AUTO_TEST_CASE(wu_sun_table2_layer_sizes) {
     auto row_major = [](const graph& g) {
         std::vector<variable> ord;

@@ -19,6 +19,7 @@
 #include <libteddy/details/dplds.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -163,7 +164,7 @@ auto main() -> int
     // .rel file format (see data/graphrel/ for full examples):
     //
     //   c  comment line
-    //   p  prob <V> <E> [default_edge_rel [default_vertex_rel]]
+    //   p  reliability <V> <E> [default_edge_prob [default_vertex_prob]]
     //   t  <terminal1> <terminal2> ...
     //   e  <from> <to> [prob]   (uses default if omitted)
     //   v  <vertex> <prob>      (only needed to override default)
@@ -195,20 +196,27 @@ auto main() -> int
         print_result("bridge from stream BDD", bdd.manager.calculate_probability(bdd.probs, bdd.diagram),
                      0.760078728, 1e-6);
 
-        // 4c. Write to file (data/graphrel/bridge.rel and mesh3x3.rel
-        //     in the repository are generated the same way)
-        teddy::graphrel::write_graph("bridge.rel", g_out,
+        // 4c. Write to files in the system temporary directory, so that
+        //     running the example leaves nothing behind in the working
+        //     directory (data/graphrel/ holds the same networks)
+        const std::filesystem::path dir
+            = std::filesystem::temp_directory_path() / "teddy-graphrel-example";
+        std::filesystem::create_directories(dir);
+        const std::string bridge_path = (dir / "bridge.rel").string();
+        const std::string mesh_path   = (dir / "mesh3x3.rel").string();
+
+        teddy::graphrel::write_graph(bridge_path, g_out,
             "Wu & Sun bridge network\nExpected R = 0.760078728");
 
         auto g_mesh = make_mesh(3, 3, 0.9);
-        teddy::graphrel::write_graph("mesh3x3.rel", g_mesh,
+        teddy::graphrel::write_graph(mesh_path, g_mesh,
             "Wu & Sun 3x3 mesh\nExpected R = 0.72096303");
 
-        std::cout << "  Files written: bridge.rel, mesh3x3.rel\n";
+        std::cout << "  Files written to " << dir.string() << "\n";
 
         // 4d. Read back from file and compute via both paths
-        auto g_bridge_file = teddy::graphrel::read_graph("bridge.rel");
-        auto g_mesh_file   = teddy::graphrel::read_graph("mesh3x3.rel");
+        auto g_bridge_file = teddy::graphrel::read_graph(bridge_path);
+        auto g_mesh_file   = teddy::graphrel::read_graph(mesh_path);
 
         print_result("bridge.rel LBL",
                      teddy::graphrel::calculate_reliability(g_bridge_file),
